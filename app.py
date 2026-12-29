@@ -12,146 +12,282 @@ st.set_page_config(
     layout="wide"
 )
 
-st.title("🤖 AI Recruitment Assistant")
-st.subheader("Resume Screening & Job Matching System")
+# Store analysis results between page changes
+if "analysis" not in st.session_state:
+    st.session_state.analysis = None
 
-st.write(
-    "Upload a candidate's resume and enter a job description "
-    "to analyze the candidate's suitability."
-)
+if "anonymized_text" not in st.session_state:
+    st.session_state.anonymized_text = ""
 
-st.divider()
+if "original_text" not in st.session_state:
+    st.session_state.original_text = ""
 
-st.header("📄 Upload Resume")
+# Styling
+st.markdown("""
+<style>
+.stApp {
+    background-color: #f4f7fc;
+}
+.block-container {
+    padding-top: 2rem;
+    padding-bottom: 3rem;
+}
+[data-testid="stSidebar"] {
+    background-color: #111c35;
+}
+[data-testid="stSidebar"] * {
+    color: white;
+}
+.hero {
+    background: linear-gradient(120deg, #172554, #2563eb);
+    padding: 30px;
+    border-radius: 18px;
+    color: white;
+    margin-bottom: 25px;
+}
+.hero h1 {
+    color: white;
+    font-size: 34px;
+}
+.metric-card {
+    background: white;
+    padding: 22px;
+    border-radius: 14px;
+    border: 1px solid #e2e8f0;
+    text-align: center;
+}
+.metric-number {
+    font-size: 32px;
+    font-weight: bold;
+    color: #2563eb;
+}
+</style>
+""", unsafe_allow_html=True)
 
-resume = st.file_uploader(
-    "Choose a resume (PDF)",
-    type=["pdf"]
-)
+# Sidebar
+with st.sidebar:
+    st.markdown("# 🤖 AI Recruiter")
+    st.markdown("---")
+    st.markdown("### Navigation")
 
-st.header("💼 Job Description")
+    page = st.radio(
+        "Go to",
+        [
+            "🏠 Resume Screening",
+            "📊 Candidate Analysis",
+            "🔒 Resume Privacy",
+            "📥 PDF Reports"
+        ],
+        label_visibility="collapsed"
+    )
 
-job_description = st.text_area(
-    "Paste the job description here",
-    height=200,
-    placeholder="Enter the job requirements..."
-)
+    st.markdown("---")
+    st.caption("AI Recruitment Assistant")
+    st.caption("Resume Screening System")
 
-if st.button("Analyze Resume"):
+# Header
+st.markdown("""
+<div class="hero">
+    <h1>AI Recruitment Assistant 🚀</h1>
+    <p>Smart Resume Screening & Job Matching Platform</p>
+    <p>Analyze candidate skills and identify job suitability.</p>
+</div>
+""", unsafe_allow_html=True)
 
-    if resume is None:
-        st.warning("Please upload a resume first.")
+# PAGE 1: RESUME SCREENING
+if page == "🏠 Resume Screening":
 
-    elif not job_description.strip():
-        st.warning("Please enter a job description.")
+    st.header("📄 Candidate Screening")
 
+    col1, col2 = st.columns(2)
+
+    with col1:
+        st.subheader("Upload Candidate Resume")
+        resume = st.file_uploader(
+            "Upload PDF Resume",
+            type=["pdf"],
+            key="resume_upload"
+        )
+
+    with col2:
+        st.subheader("Job Requirements")
+        job_description = st.text_area(
+            "Paste Job Description",
+            height=180,
+            placeholder="Enter job requirements...",
+            key="job_description"
+        )
+
+    if st.button("🚀 Analyze Candidate", use_container_width=True):
+
+        if resume is None:
+            st.warning("Please upload a PDF resume.")
+
+        elif not job_description.strip():
+            st.warning("Please enter a job description.")
+
+        else:
+            with st.spinner("Analyzing candidate..."):
+
+                resume_text = extract_resume_text(resume)
+
+                if resume_text.startswith("Error reading PDF:"):
+                    st.error(resume_text)
+
+                elif not resume_text:
+                    st.warning("No readable text found in this PDF.")
+
+                else:
+                    results = analyze_match(
+                        resume_text,
+                        job_description
+                    )
+
+                    suggestions = generate_suggestions(
+                        results["missing_skills"]
+                    )
+
+                    st.session_state.analysis = {
+                        "results": results,
+                        "suggestions": suggestions
+                    }
+
+                    st.session_state.original_text = resume_text
+
+                    st.session_state.anonymized_text = (
+                        anonymize_resume(resume_text)
+                    )
+
+                    st.success("Analysis completed successfully!")
+
+                    st.info(
+                        "Click Candidate Analysis in the sidebar "
+                        "to view your results."
+                    )
+
+# PAGE 2: CANDIDATE ANALYSIS
+elif page == "📊 Candidate Analysis":
+
+    st.header("📊 Candidate Analysis")
+
+    if st.session_state.analysis is None:
+        st.warning("Please analyze a resume first.")
     else:
-        with st.spinner("Analyzing resume..."):
+        results = st.session_state.analysis["results"]
+        suggestions = st.session_state.analysis["suggestions"]
 
-            resume_text = extract_resume_text(resume)
+        score = results["match_score"]
 
-            if resume_text.startswith("Error reading PDF:"):
-                st.error(resume_text)
+        score_col, matched_col, missing_col = st.columns(3)
 
-            elif not resume_text:
-                st.warning("No readable text found in this PDF.")
+        with score_col:
+            st.markdown(f"""
+            <div class="metric-card">
+                <div>🎯 Job Match Score</div>
+                <div class="metric-number">{score}%</div>
+            </div>
+            """, unsafe_allow_html=True)
 
-            else:
-                results = analyze_match(
-                    resume_text,
-                    job_description
-                )
+        with matched_col:
+            st.markdown(f"""
+            <div class="metric-card">
+                <div>✅ Matched Skills</div>
+                <div class="metric-number">
+                    {len(results["matched_skills"])}
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
 
-                anonymized_text = anonymize_resume(resume_text)
+        with missing_col:
+            st.markdown(f"""
+            <div class="metric-card">
+                <div>❌ Missing Skills</div>
+                <div class="metric-number">
+                    {len(results["missing_skills"])}
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
 
-                suggestions = generate_suggestions(
-                    results["missing_skills"]
-                )
+        st.progress(score / 100)
 
-                st.success("Resume analysis completed!")
+        col1, col2 = st.columns(2)
 
-                st.divider()
-                st.header("📊 Candidate Match Results")
+        with col1:
+            st.subheader("✅ Matched Skills")
+            for skill in results["matched_skills"]:
+                st.success(skill.title())
 
-                st.metric(
-                    "Job Match Score",
-                    f"{results['match_score']}%"
-                )
+        with col2:
+            st.subheader("❌ Missing Skills")
+            for skill in results["missing_skills"]:
+                st.error(skill.title())
 
-                st.progress(results["match_score"] / 100)
+        st.subheader("📌 All Skills Found in Resume")
+        st.write(", ".join(results["resume_skills"]))
 
-                col1, col2 = st.columns(2)
+        st.subheader("💡 Improvement Suggestions")
+        for suggestion in suggestions:
+            st.info(suggestion)
 
-                with col1:
-                    st.subheader("✅ Matched Skills")
+# PAGE 3: RESUME PRIVACY
+elif page == "🔒 Resume Privacy":
 
-                    if results["matched_skills"]:
-                        for skill in results["matched_skills"]:
-                            st.write(f"✓ {skill}")
-                    else:
-                        st.write("No matched skills found.")
+    st.header("🔒 Candidate Privacy")
 
-                with col2:
-                    st.subheader("❌ Missing Skills")
+    if not st.session_state.original_text:
+        st.warning("Please analyze a resume first.")
+    else:
+        st.success("Resume privacy section")
 
-                    if results["missing_skills"]:
-                        for skill in results["missing_skills"]:
-                            st.write(f"• {skill}")
-                    else:
-                        st.write("No missing skills found.")
+        st.subheader("Anonymized Resume")
+        st.caption("Email addresses and phone numbers are masked where detected.")
 
-                st.divider()
+        st.text_area(
+            "Protected Resume",
+            value=st.session_state.anonymized_text,
+            height=350
+        )
 
-                st.subheader("🧠 All Skills Found in Resume")
+        with st.expander("View Original Resume"):
+            st.text_area(
+                "Original Resume",
+                value=st.session_state.original_text,
+                height=350
+            )
 
-                st.write(
-                    ", ".join(results["resume_skills"])
-                    if results["resume_skills"]
-                    else "No listed skills found."
-                )
+# PAGE 4: PDF REPORTS
+elif page == "📥 PDF Reports":
 
-                st.divider()
+    st.header("📥 Candidate Reports")
 
-                st.header("🔒 Candidate Anonymization")
+    if st.session_state.analysis is None:
+        st.warning("Please analyze a resume first.")
+    else:
+        results = st.session_state.analysis["results"]
+        suggestions = st.session_state.analysis["suggestions"]
 
-                st.info(
-                    "Personal email addresses and phone numbers "
-                    "are hidden in this view."
-                )
+        st.success("Your candidate report is ready!")
 
-                with st.expander("View Anonymized Resume"):
-                    st.text_area(
-                        "Anonymized Resume Content",
-                        value=anonymized_text,
-                        height=300
-                    )
+        st.metric(
+            "Candidate Match Score",
+            f"{results['match_score']}%"
+        )
 
-                with st.expander("View Original Resume"):
-                    st.text_area(
-                        "Original Resume Content",
-                        value=resume_text,
-                        height=300
-                    )
+        pdf_report = generate_report(
+            results,
+            suggestions
+        )
 
-                st.divider()
+        st.download_button(
+            label="📄 Download PDF Report",
+            data=pdf_report,
+            file_name="candidate_analysis_report.pdf",
+            mime="application/pdf",
+            use_container_width=True
+        )
 
-                st.header("💡 Candidate Improvement Suggestions")
-
-                for suggestion in suggestions:
-                    st.write(f"• {suggestion}")
-
-                st.divider()
-
-                st.header("📥 Download Candidate Report")
-
-                pdf_report = generate_report(
-                    results,
-                    suggestions
-                )
-
-                st.download_button(
-                    label="Download PDF Report",
-                    data=pdf_report,
-                    file_name="candidate_analysis_report.pdf",
-                    mime="application/pdf"
-                )
+# Footer
+st.markdown("---")
+st.caption(
+    "AI Recruitment Assistant | Resume Screening & Job Matching System"
+)
